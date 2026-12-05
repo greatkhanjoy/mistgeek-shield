@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Scanner {
-	public const DAILY_HOOK = 'mgs_daily_scan';
-	public const STEP_HOOK  = 'mgs_scan_step';
+	public const DAILY_HOOK = 'mistsh_daily_scan';
+	public const STEP_HOOK  = 'mistsh_scan_step';
 	private const STAGES    = array( 'configuration', 'plugins', 'themes', 'accounts', 'health', 'integrity', 'directory', 'advisories', 'complete' );
 
 	public static function start( string $trigger ): bool {

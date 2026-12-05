@@ -14,20 +14,61 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Custom tables provide indexed log queries, atomic counters and isolated scan jobs.
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 final class Store {
-	public const SCHEMA          = 'mgs_schema';
-	public const SETTINGS        = 'mgs_settings';
-	public const INSTALLATION    = 'mgs_installation';
-	public const LAST_LOGIN      = '_mgs_last_login';
-	public const STATE           = 'mgs_scan_state';
-	public const INTEGRITY_CACHE = 'mgs_core_checksums';
-	public const ADVISORY_CACHE  = 'mgs_advisory_cache';
+	public const SCHEMA          = 'mistsh_schema';
+	public const SETTINGS        = 'mistsh_settings';
+	public const INSTALLATION    = 'mistsh_installation';
+	public const LAST_LOGIN      = 'mistsh_last_login';
+	public const STATE           = 'mistsh_scan_state';
+	public const INTEGRITY_CACHE = 'mistsh_core_checksums';
+	public const ADVISORY_CACHE  = 'mistsh_advisory_cache';
+	public const TABLES          = array( 'reports', 'activity', 'limits' );
 
 	public static function table( string $suffix ): string {
 		global $wpdb;
-		return $wpdb->prefix . 'mgs_' . $suffix;
+		return $wpdb->prefix . 'mistsh_' . $suffix;
 	}
 
 	public static function install(): bool {
+		if ( self::ready() ) {
+			return true;
+		}
+		$legacy = Legacy_Storage::owns_storage();
+		// Serialize migration with any scan worker that is still running the previous release.
+		$lock = $legacy ? Legacy_Storage::lock_name() : self::lock_name();
+		if ( ! self::acquire( $lock ) ) {
+			return self::ready();
+		}
+		try {
+			if ( self::ready() ) {
+				return true;
+			}
+			if ( ( $legacy && ! Legacy_Storage::migrate() ) || ! self::create_tables() ) {
+				return false;
+			}
+			add_option( self::INSTALLATION, wp_generate_uuid4(), '', false );
+			add_option( self::SETTINGS, self::defaults(), '', false );
+			if ( ! wp_is_uuid( get_option( self::INSTALLATION, '' ), 4 ) || ! is_array( get_option( self::SETTINGS ) ) ) {
+				return false;
+			}
+			if ( $legacy ) {
+				Legacy_Storage::clear_options_and_events();
+			}
+			return update_option( self::SCHEMA, MISTSH_VERSION, true ) || self::ready();
+		} finally {
+			self::release( $lock );
+		}
+	}
+
+	public static function ready(): bool {
+		return MISTSH_VERSION === get_option( self::SCHEMA );
+	}
+
+	public static function table_exists( string $table ): bool {
+		global $wpdb;
+		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+	}
+
+	private static function create_tables(): bool {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		$charset  = $wpdb->get_charset_collate();
@@ -70,14 +111,11 @@ final class Store {
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 		foreach ( array( $reports, $activity, $limits ) as $table ) {
-			if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
+			if ( ! self::table_exists( $table ) ) {
 				return false;
 			}
 		}
 
-		add_option( self::INSTALLATION, wp_generate_uuid4(), '', false );
-		add_option( self::SETTINGS, self::defaults(), '', false );
-		update_option( self::SCHEMA, MGS_VERSION, false );
 		return true;
 	}
 
@@ -97,17 +135,25 @@ final class Store {
 
 	/** MySQL releases the lock if the worker connection closes. */
 	public static function lock(): bool {
-		global $wpdb;
-		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', self::lock_name() ) );
+		return self::acquire( self::lock_name() );
 	}
 
 	public static function unlock(): void {
+		self::release( self::lock_name() );
+	}
+
+	private static function acquire( string $name ): bool {
 		global $wpdb;
-		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::lock_name() ) );
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) );
+	}
+
+	private static function release( string $name ): void {
+		global $wpdb;
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
 	}
 
 	private static function lock_name(): string {
-		return 'mgs_' . md5( DB_NAME . ':' . self::table( 'reports' ) );
+		return 'mistsh_' . md5( DB_NAME . ':' . self::table( 'reports' ) );
 	}
 
 	public static function save_report( array $report ): bool {

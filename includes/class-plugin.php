@@ -13,8 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Plugin {
 	public static function register(): void {
-		register_activation_hook( MGS_FILE, array( self::class, 'activate' ) );
-		register_deactivation_hook( MGS_FILE, array( self::class, 'deactivate' ) );
+		register_activation_hook( MISTSH_FILE, array( self::class, 'activate' ) );
+		register_deactivation_hook( MISTSH_FILE, array( self::class, 'deactivate' ) );
 		add_action( 'plugins_loaded', array( self::class, 'boot' ) );
 	}
 
@@ -47,7 +47,10 @@ final class Plugin {
 			return;
 		}
 
-		add_action( 'admin_init', array( self::class, 'upgrade' ), 5 );
+		if ( ! self::upgrade() ) {
+			add_action( 'admin_notices', array( self::class, 'storage_notice' ) );
+			return;
+		}
 		add_action( Scanner::DAILY_HOOK, array( Scanner::class, 'daily' ) );
 		add_action( Scanner::STEP_HOOK, array( Scanner::class, 'step' ), 10, 0 );
 		Login::register();
@@ -55,9 +58,21 @@ final class Plugin {
 		Admin::register();
 	}
 
-	public static function upgrade(): void {
-		if ( current_user_can( 'manage_options' ) && MGS_VERSION !== get_option( Store::SCHEMA ) && Store::install() ) {
-			self::schedule();
+	public static function upgrade(): bool {
+		if ( Store::ready() ) {
+			return true;
+		}
+		if ( ! Store::install() ) {
+			return false;
+		}
+		self::schedule();
+		Scanner::resume();
+		return true;
+	}
+
+	public static function storage_notice(): void {
+		if ( current_user_can( 'manage_options' ) ) {
+			printf( '<div class="notice notice-error"><p>%s</p></div>', esc_html__( 'MistGeek Shield could not finish preparing its storage. Retry and check database permissions if the message persists.', 'mistgeek-shield' ) );
 		}
 	}
 }

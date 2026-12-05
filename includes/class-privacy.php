@@ -16,6 +16,11 @@ final class Privacy {
 		add_action( 'admin_init', array( self::class, 'policy' ) );
 		add_filter( 'wp_privacy_personal_data_exporters', array( self::class, 'exporters' ) );
 		add_filter( 'wp_privacy_personal_data_erasers', array( self::class, 'erasers' ) );
+		add_filter( 'is_protected_meta', array( self::class, 'protect_login_timestamp' ), 10, 3 );
+	}
+
+	public static function protect_login_timestamp( bool $is_protected, string $key, string $type ): bool {
+		return $is_protected || ( 'user' === $type && Store::LAST_LOGIN === $key );
 	}
 
 	public static function policy(): void {
@@ -49,7 +54,7 @@ final class Privacy {
 			$data[] = array(
 				'group_id'    => 'mistgeek-shield',
 				'group_label' => __( 'MistGeek Shield', 'mistgeek-shield' ),
-				'item_id'     => 'mgs-login-' . $user->ID,
+				'item_id'     => 'mistsh-login-' . $user->ID,
 				'data'        => array(
 					array(
 						'name'  => __( 'Last recorded sign-in (UTC)', 'mistgeek-shield' ),

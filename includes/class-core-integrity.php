@@ -31,7 +31,7 @@ final class Core_Integrity {
 				'timeout'             => 8,
 				'redirection'         => 0,
 				'limit_response_size' => 2 * MB_IN_BYTES,
-				'user-agent'          => 'MistGeekShield/' . MGS_VERSION,
+				'user-agent'          => 'MistGeekShield/' . MISTSH_VERSION,
 			)
 		);
 		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
