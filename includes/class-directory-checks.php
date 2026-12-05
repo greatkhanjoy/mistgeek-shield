@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Directory_Checks {
-	public const CACHE        = 'mgs_directory_cache';
-	public const LAST_PACKAGE = 'mgs_directory_last_package';
+	public const CACHE        = 'mistsh_directory_cache';
+	public const LAST_PACKAGE = 'mistsh_directory_last_package';
 
 	/** Process cached packages and at most one HTTP request per step. */
 	public static function batch( array &$job ): bool {
@@ -73,7 +73,7 @@ final class Directory_Checks {
 				'timeout'             => 5,
 				'redirection'         => 0,
 				'limit_response_size' => 256 * KB_IN_BYTES,
-				'user-agent'          => 'MistGeekShield/' . MGS_VERSION,
+				'user-agent'          => 'MistGeekShield/' . MISTSH_VERSION,
 			)
 		);
 		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {

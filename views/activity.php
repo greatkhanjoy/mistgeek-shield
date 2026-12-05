@@ -25,28 +25,28 @@ $kind        = self::query( 'event' );
 $kind        = isset( $event_names[ $kind ] ) ? $kind : '';
 $events      = Store::activity( $kind );
 ?>
-<section class="mgs-section" aria-labelledby="mgs-activity-heading">
-	<div class="mgs-section-head">
-		<h2 id="mgs-activity-heading"><?php esc_html_e( 'Security activity', 'mistgeek-shield' ); ?></h2>
+<section class="mistsh-section" aria-labelledby="mistsh-activity-heading">
+	<div class="mistsh-section-head">
+		<h2 id="mistsh-activity-heading"><?php esc_html_e( 'Security activity', 'mistgeek-shield' ); ?></h2>
 		<p><?php esc_html_e( 'Review recent scans, rate-limit alerts, administrator sign-ins, and settings changes.', 'mistgeek-shield' ); ?></p>
 	</div>
-	<form class="mgs-card mgs-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+	<form class="mistsh-card mistsh-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 		<input type="hidden" name="page" value="<?php echo esc_attr( Admin::SLUG ); ?>">
 		<input type="hidden" name="view" value="activity">
-		<div class="mgs-filter">
-			<label for="mgs-event-filter"><?php esc_html_e( 'Event type', 'mistgeek-shield' ); ?></label>
-			<select id="mgs-event-filter" name="event">
+		<div class="mistsh-filter">
+			<label for="mistsh-event-filter"><?php esc_html_e( 'Event type', 'mistgeek-shield' ); ?></label>
+			<select id="mistsh-event-filter" name="event">
 				<option value=""><?php esc_html_e( 'All event types', 'mistgeek-shield' ); ?></option>
 				<?php foreach ( $event_names as $value => $label ) : ?>
 					<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $kind ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?>
 			</select>
 		</div>
-		<button class="mgs-button mgs-button-dark" type="submit"><?php esc_html_e( 'Apply filter', 'mistgeek-shield' ); ?></button>
+		<button class="mistsh-button mistsh-button-dark" type="submit"><?php esc_html_e( 'Apply filter', 'mistgeek-shield' ); ?></button>
 	</form>
 	<?php if ( $events ) : ?>
-		<div class="mgs-card mgs-table-wrap">
-			<table class="mgs-table">
+		<div class="mistsh-card mistsh-table-wrap">
+			<table class="mistsh-table">
 				<caption class="screen-reader-text"><?php esc_html_e( 'Latest 50 matching events', 'mistgeek-shield' ); ?></caption>
 				<thead><tr><th scope="col"><?php esc_html_e( 'Event', 'mistgeek-shield' ); ?></th><th scope="col"><?php esc_html_e( 'When', 'mistgeek-shield' ); ?></th></tr></thead>
 				<tbody>
@@ -60,6 +60,6 @@ $events      = Store::activity( $kind );
 			</table>
 		</div>
 	<?php else : ?>
-		<p class="mgs-card mgs-empty"><?php esc_html_e( 'No matching events yet.', 'mistgeek-shield' ); ?></p>
+		<p class="mistsh-card mistsh-empty"><?php esc_html_e( 'No matching events yet.', 'mistgeek-shield' ); ?></p>
 	<?php endif; ?>
 </section>

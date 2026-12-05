@@ -14,16 +14,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Admin {
 	public const SLUG       = 'mistgeek-shield';
 	public const CAPABILITY = 'manage_options';
-	public const NONCE      = 'mgs_scan';
+	public const NONCE      = 'mistsh_scan';
 
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'assets' ) );
-		add_action( 'admin_post_mgs_settings', array( self::class, 'save' ) );
-		add_action( 'admin_post_mgs_start_scan', array( self::class, 'start' ) );
-		add_action( 'admin_post_mgs_cancel_scan', array( self::class, 'cancel' ) );
-		add_action( 'wp_ajax_mgs_scan', array( self::class, 'ajax' ) );
-		add_filter( 'plugin_action_links_' . plugin_basename( MGS_FILE ), array( self::class, 'plugin_links' ) );
+		add_action( 'admin_post_mistsh_settings', array( self::class, 'save' ) );
+		add_action( 'admin_post_mistsh_start_scan', array( self::class, 'start' ) );
+		add_action( 'admin_post_mistsh_cancel_scan', array( self::class, 'cancel' ) );
+		add_action( 'wp_ajax_mistsh_scan', array( self::class, 'ajax' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( MISTSH_FILE ), array( self::class, 'plugin_links' ) );
 	}
 
 	public static function menu(): void {
@@ -34,11 +34,11 @@ final class Admin {
 		if ( 'toplevel_page_' . self::SLUG !== $hook ) {
 			return;
 		}
-		wp_enqueue_style( self::SLUG, plugins_url( 'assets/admin.css', MGS_FILE ), array(), MGS_VERSION );
-		wp_enqueue_script( self::SLUG, plugins_url( 'assets/admin.js', MGS_FILE ), array(), MGS_VERSION, array( 'in_footer' => true ) );
+		wp_enqueue_style( self::SLUG, plugins_url( 'assets/admin.css', MISTSH_FILE ), array(), MISTSH_VERSION );
+		wp_enqueue_script( self::SLUG, plugins_url( 'assets/admin.js', MISTSH_FILE ), array(), MISTSH_VERSION, array( 'in_footer' => true ) );
 		wp_localize_script(
 			self::SLUG,
-			'mgsDashboard',
+			'mistshDashboard',
 			array(
 				'url'       => admin_url( 'admin-ajax.php' ),
 				'nonce'     => wp_create_nonce( self::NONCE ),
@@ -104,7 +104,7 @@ final class Admin {
 		$report = in_array( $view, array( 'overview', 'findings' ), true ) ? Store::report( $selected ) : array();
 		$state  = Scanner::public_state();
 		$notice = self::query( 'notice' );
-		include MGS_PATH . 'views/dashboard.php';
+		include MISTSH_PATH . 'views/dashboard.php';
 	}
 
 	private static function query( string $key ): string {
@@ -128,7 +128,7 @@ final class Admin {
 	public static function save(): void {
 		self::authorize();
 		self::require_post();
-		check_admin_referer( 'mgs_settings' );
+		check_admin_referer( 'mistsh_settings' );
 		if ( ! Store::lock() ) {
 			wp_safe_redirect( self::url( 'settings', array( 'notice' => 'busy' ) ) );
 			exit;
@@ -174,7 +174,7 @@ final class Admin {
 	public static function cancel(): void {
 		self::authorize();
 		self::require_post();
-		check_admin_referer( self::NONCE, 'mgs_cancel_nonce' );
+		check_admin_referer( self::NONCE, 'mistsh_cancel_nonce' );
 		$run_id = isset( $_POST['run_id'] ) && is_string( $_POST['run_id'] ) ? sanitize_text_field( wp_unslash( $_POST['run_id'] ) ) : '';
 		$notice = array();
 		if ( ! wp_is_uuid( $run_id, 4 ) || ! Scanner::cancel( $run_id ) ) {
@@ -210,7 +210,7 @@ final class Admin {
 		}
 		$state = Scanner::public_state();
 		if ( 'start' !== $operation && $state['id'] !== $run_id ) {
-			wp_send_json_error( array( 'code' => 'stale_scan' ), 409 );
+			wp_send_json_error( array( 'code' => 'mistsh_stale_scan' ), 409 );
 		}
 		if ( 'cancel' === $operation && ! $cancelled && 'running' === $state['status'] ) {
 			wp_send_json_error( array(), 409 );

@@ -3,7 +3,7 @@ Tags: security, site health, vulnerability, login protection, core integrity
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,7 +35,7 @@ Shield could not evaluate that check, for example because an optional service wa
 
 = How do I get back in if login rate limiting blocks me? =
 
-Wait until the current 15-minute window ends. For emergency access, add `define( 'MGS_DISABLE_LOGIN_LIMIT', true );` to `wp-config.php` above the line that loads `wp-settings.php`. Sign in, then turn off or reconfigure login protection before removing the constant. On sites using a reverse proxy, check that the server sets each visitor's actual connection address before enabling this feature.
+Wait until the current 15-minute window ends. For emergency access, add `define( 'MISTSH_DISABLE_LOGIN_LIMIT', true );` to `wp-config.php` above the line that loads `wp-settings.php`. Sign in, then turn off or reconfigure login protection before removing the constant. On sites using a reverse proxy, check that the server sets each visitor's actual connection address before enabling this feature.
 
 = Can the plugin make changes to my site? =
 
@@ -60,6 +60,10 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 MistGeek Shield stores scan results, activity events, and the most recent observed administrator login timestamp on the site. WordPress's personal data export and erasure tools can retrieve or remove the timestamp. Login protection uses a site-keyed hash of the connection IP address and stores neither raw IP addresses nor credentials. Activity is pruned after 30 days and capped at 10,000 events during scheduled maintenance. Deactivation keeps site data. Deletion removes the plugin's stored data and scheduled jobs.
 
 == Changelog ==
+
+= 1.0.2 =
+
+* Adopted a distinct plugin prefix for WordPress hooks, options, database tables, and other identifiers. Existing settings and security history carry over automatically.
 
 = 1.0.1 =
 

@@ -29,7 +29,11 @@ final class Login {
 	}
 
 	public static function bypassed(): bool {
-		return defined( 'MGS_DISABLE_LOGIN_LIMIT' ) && MGS_DISABLE_LOGIN_LIMIT;
+		if ( defined( 'MISTSH_DISABLE_LOGIN_LIMIT' ) ) {
+			return (bool) MISTSH_DISABLE_LOGIN_LIMIT;
+		}
+		// Honor the emergency setting on sites configured before 1.0.2.
+		return defined( 'MGS_DISABLE_LOGIN_LIMIT' ) && (bool) constant( 'MGS_DISABLE_LOGIN_LIMIT' );
 	}
 
 	private static function fingerprint(): string {
@@ -65,7 +69,7 @@ final class Login {
 		if ( (int) $count < self::LIMIT ) {
 			return $result;
 		}
-		return new \WP_Error( 'mgs_login_limited', __( 'Too many unsuccessful sign-in attempts from this connection. Wait up to 15 minutes before trying again.', 'mistgeek-shield' ) );
+		return new \WP_Error( 'mistsh_login_limited', __( 'Too many unsuccessful sign-in attempts from this connection. Wait up to 15 minutes before trying again.', 'mistgeek-shield' ) );
 	}
 
 	public static function failure( string $username, \WP_Error $error ): void {

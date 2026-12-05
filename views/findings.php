@@ -40,51 +40,51 @@ $filtered        = array_filter(
 	}
 );
 ?>
-<section class="mgs-section" aria-labelledby="mgs-findings-heading">
-	<div class="mgs-section-head">
-		<h2 id="mgs-findings-heading"><?php esc_html_e( 'Scan findings', 'mistgeek-shield' ); ?></h2>
+<section class="mistsh-section" aria-labelledby="mistsh-findings-heading">
+	<div class="mistsh-section-head">
+		<h2 id="mistsh-findings-heading"><?php esc_html_e( 'Scan findings', 'mistgeek-shield' ); ?></h2>
 		<p><?php esc_html_e( 'Review each check, see why it matters, and open the relevant WordPress screen to act.', 'mistgeek-shield' ); ?></p>
 	</div>
 	<?php if ( $history ) : ?>
-		<form class="mgs-card mgs-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+		<form class="mistsh-card mistsh-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 			<input type="hidden" name="page" value="<?php echo esc_attr( Admin::SLUG ); ?>">
 			<input type="hidden" name="view" value="findings">
-			<div class="mgs-filter">
-				<label for="mgs-report-filter"><?php esc_html_e( 'Report', 'mistgeek-shield' ); ?></label>
-				<select id="mgs-report-filter" name="scan">
+			<div class="mistsh-filter">
+				<label for="mistsh-report-filter"><?php esc_html_e( 'Report', 'mistgeek-shield' ); ?></label>
+				<select id="mistsh-report-filter" name="scan">
 					<option value=""><?php esc_html_e( 'Latest scan', 'mistgeek-shield' ); ?></option>
 					<?php foreach ( $history as $past ) : ?>
 						<option value="<?php echo esc_attr( $past['run_id'] ); ?>" <?php selected( $past['run_id'], $selected ); ?>><?php echo esc_html( wp_date( get_option( 'date_format' ) . ', ' . get_option( 'time_format' ), (int) $past['finished'] ) ); ?></option>
 					<?php endforeach; ?>
 				</select>
 			</div>
-			<div class="mgs-filter">
-				<label for="mgs-status-filter"><?php esc_html_e( 'Status', 'mistgeek-shield' ); ?></label>
-				<select id="mgs-status-filter" name="status">
+			<div class="mistsh-filter">
+				<label for="mistsh-status-filter"><?php esc_html_e( 'Status', 'mistgeek-shield' ); ?></label>
+				<select id="mistsh-status-filter" name="status">
 					<?php foreach ( $filters as $value => $label ) : ?>
 						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $selected_status ); ?>><?php echo esc_html( $label ); ?></option>
 					<?php endforeach; ?>
 				</select>
 			</div>
-			<div class="mgs-filter">
-				<label for="mgs-category-filter"><?php esc_html_e( 'Category', 'mistgeek-shield' ); ?></label>
-				<select id="mgs-category-filter" name="category">
+			<div class="mistsh-filter">
+				<label for="mistsh-category-filter"><?php esc_html_e( 'Category', 'mistgeek-shield' ); ?></label>
+				<select id="mistsh-category-filter" name="category">
 					<option value=""><?php esc_html_e( 'All categories', 'mistgeek-shield' ); ?></option>
 					<?php foreach ( $categories as $value => $label ) : ?>
 						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $category ); ?>><?php echo esc_html( $label ); ?></option>
 					<?php endforeach; ?>
 				</select>
 			</div>
-			<button class="mgs-button mgs-button-dark" type="submit"><?php esc_html_e( 'Apply filters', 'mistgeek-shield' ); ?></button>
+			<button class="mistsh-button mistsh-button-dark" type="submit"><?php esc_html_e( 'Apply filters', 'mistgeek-shield' ); ?></button>
 		</form>
 	<?php endif; ?>
 	<?php if ( ! $report ) : ?>
-		<div class="mgs-card mgs-empty">
+		<div class="mistsh-card mistsh-empty">
 			<h3><?php echo $selected ? esc_html__( 'This report is unavailable', 'mistgeek-shield' ) : esc_html__( 'No scan reports yet', 'mistgeek-shield' ); ?></h3>
 			<a href="<?php echo esc_url( $selected ? Admin::url( 'findings' ) : Admin::url() ); ?>"><?php echo $selected ? esc_html__( 'Open latest report', 'mistgeek-shield' ) : esc_html__( 'Go to Overview to run a scan', 'mistgeek-shield' ); ?></a>
 		</div>
 	<?php else : ?>
-		<div class="mgs-report-meta">
+		<div class="mistsh-report-meta">
 			<span>
 				<?php
 				/* translators: 1: date and time of the report, 2: number of plugins, 3: number of themes. */
@@ -94,17 +94,17 @@ $filtered        = array_filter(
 			<span><?php echo 'scheduled' === $report['trigger'] ? esc_html__( 'Scheduled scan', 'mistgeek-shield' ) : esc_html__( 'Manual scan', 'mistgeek-shield' ); ?></span>
 		</div>
 		<?php if ( ! $filtered ) : ?>
-			<p class="mgs-card mgs-empty"><?php esc_html_e( 'No findings match these filters.', 'mistgeek-shield' ); ?> <a href="<?php echo esc_url( Admin::url( 'findings', $selected ? array( 'scan' => $selected ) : array() ) ); ?>"><?php esc_html_e( 'Clear filters', 'mistgeek-shield' ); ?></a></p>
+			<p class="mistsh-card mistsh-empty"><?php esc_html_e( 'No findings match these filters.', 'mistgeek-shield' ); ?> <a href="<?php echo esc_url( Admin::url( 'findings', $selected ? array( 'scan' => $selected ) : array() ) ); ?>"><?php esc_html_e( 'Clear filters', 'mistgeek-shield' ); ?></a></p>
 		<?php endif; ?>
-		<div class="mgs-finding-list">
+		<div class="mistsh-finding-list">
 			<?php foreach ( $filtered as $finding ) : ?>
-				<details class="mgs-card mgs-finding">
+				<details class="mistsh-card mistsh-finding">
 					<summary>
-						<span class="mgs-pill mgs-tone-<?php echo esc_attr( $finding['status'] ); ?>"><?php echo esc_html( $statuses[ $finding['status'] ] ); ?></span>
-						<span class="mgs-finding-title"><?php echo esc_html( $finding['title'] ); ?> <small><?php echo esc_html( $categories[ $finding['category'] ] ); ?></small></span>
+						<span class="mistsh-pill mistsh-tone-<?php echo esc_attr( $finding['status'] ); ?>"><?php echo esc_html( $statuses[ $finding['status'] ] ); ?></span>
+						<span class="mistsh-finding-title"><?php echo esc_html( $finding['title'] ); ?> <small><?php echo esc_html( $categories[ $finding['category'] ] ); ?></small></span>
 						<span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span>
 					</summary>
-					<div class="mgs-finding-body">
+					<div class="mistsh-finding-body">
 						<p><?php echo esc_html( $finding['detail'] ); ?></p>
 						<?php if ( $finding['items'] ) : ?>
 							<ul>
@@ -120,11 +120,11 @@ $filtered        = array_filter(
 							</ul>
 						<?php endif; ?>
 						<?php if ( $finding['recommendation'] ) : ?>
-							<p class="mgs-recommendation"><strong><?php esc_html_e( 'Recommended action', 'mistgeek-shield' ); ?></strong><?php echo esc_html( $finding['recommendation'] ); ?></p>
+							<p class="mistsh-recommendation"><strong><?php esc_html_e( 'Recommended action', 'mistgeek-shield' ); ?></strong><?php echo esc_html( $finding['recommendation'] ); ?></p>
 						<?php endif; ?>
 						<?php $action_link = Admin::action_url( $finding['action'] ); ?>
 						<?php if ( $action_link ) : ?>
-							<a class="mgs-button mgs-button-outline" href="<?php echo esc_url( $action_link ); ?>"><?php echo 'settings' === $finding['action'] ? esc_html__( 'Open settings', 'mistgeek-shield' ) : esc_html__( 'Review in WordPress', 'mistgeek-shield' ); ?></a>
+							<a class="mistsh-button mistsh-button-outline" href="<?php echo esc_url( $action_link ); ?>"><?php echo 'settings' === $finding['action'] ? esc_html__( 'Open settings', 'mistgeek-shield' ) : esc_html__( 'Review in WordPress', 'mistgeek-shield' ); ?></a>
 						<?php endif; ?>
 					</div>
 				</details>

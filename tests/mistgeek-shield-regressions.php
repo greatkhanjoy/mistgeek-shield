@@ -1,6 +1,6 @@
 <?php
 /**
- * Run with WP-CLI eval-file on an isolated WordPress site using an mgsqa_ table prefix.
+ * Run with WP-CLI eval-file on an isolated WordPress site using an mistshqa_ table prefix.
  */
 
 use MistGeek\Shield\Advisories;
@@ -19,8 +19,8 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
 }
 
 global $wpdb;
-if ( ! str_starts_with( $wpdb->prefix, 'mgsqa_' ) || ! class_exists( Scanner::class ) ) {
-	WP_CLI::error( 'Activate MistGeek Shield on an isolated test installation with an mgsqa_ table prefix.' );
+if ( ! str_starts_with( $wpdb->prefix, 'mistshqa_' ) || ! class_exists( Scanner::class ) ) {
+	WP_CLI::error( 'Activate MistGeek Shield on an isolated test installation with an mistshqa_ table prefix.' );
 }
 
 $assert = static function ( bool $condition, string $message ): void {
@@ -161,8 +161,8 @@ Login::failure( 'fixture', $credential_error );
 $_SERVER['REMOTE_ADDR'] = '::ffff:192.0.2.44';
 $assert( is_wp_error( Login::gate( null ) ), 'IPv4-mapped IPv6 must use the same login counter as IPv4.' );
 
-$user = get_user_by( 'login', 'mgsfixture' );
-$assert( false !== $user, 'Create the isolated test administrator with login mgsfixture.' );
+$user = get_user_by( 'login', 'mistshfixture' );
+$assert( false !== $user, 'Create the isolated test administrator with login mistshfixture.' );
 update_user_meta( $user->ID, Store::LAST_LOGIN, time() );
 $exporters = apply_filters( 'wp_privacy_personal_data_exporters', array() );
 $erasers = apply_filters( 'wp_privacy_personal_data_erasers', array() );

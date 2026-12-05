@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Advisories {
-	public const NEXT_REQUEST   = 'mgs_nvd_next_request';
-	public const LAST_PACKAGE   = 'mgs_nvd_last_package';
+	public const NEXT_REQUEST   = 'mistsh_nvd_next_request';
+	public const LAST_PACKAGE   = 'mistsh_nvd_last_package';
 	private const REQUEST_LIMIT = 20;
 
 	public static function prepare( array &$job ): void {
