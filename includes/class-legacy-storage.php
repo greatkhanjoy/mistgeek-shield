@@ -68,6 +68,9 @@ final class Legacy_Storage {
 
 	private static function move_tables(): bool {
 		global $wpdb;
+		if ( Store::is_sqlite() ) {
+			return self::copy_and_drop_tables();
+		}
 		$renames = array();
 		foreach ( Store::TABLES as $suffix ) {
 			$legacy = self::table( $suffix );
@@ -83,6 +86,32 @@ final class Legacy_Storage {
 		// Every identifier is prepared above. Rename all present legacy tables in a single statement.
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
 		return ! $renames || false !== $wpdb->query( 'RENAME TABLE ' . implode( ', ', $renames ) );
+	}
+
+	private static function copy_and_drop_tables(): bool {
+		global $wpdb;
+		if ( ! Store::create_tables() ) {
+			return false;
+		}
+		foreach ( Store::TABLES as $suffix ) {
+			$legacy  = self::table( $suffix );
+			$current = Store::table( $suffix );
+			if ( ! Store::table_exists( $legacy ) ) {
+				continue;
+			}
+			if ( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $current ) ) > 0 ) {
+				return false;
+			}
+			$copied = $wpdb->query( $wpdb->prepare( 'INSERT INTO %i SELECT * FROM %i', $current, $legacy ) );
+			if ( false === $copied ) {
+				return false;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+			if ( false === $wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $legacy ) ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static function move_login_timestamps(): bool {

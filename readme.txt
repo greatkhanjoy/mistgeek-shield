@@ -3,7 +3,7 @@ Tags: security, site health, vulnerability, login protection, core integrity
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -60,6 +60,11 @@ This product uses data from the NVD API but is not endorsed or certified by the 
 MistGeek Shield stores scan results, activity events, and the most recent observed administrator login timestamp on the site. WordPress's personal data export and erasure tools can retrieve or remove the timestamp. Login protection uses a site-keyed hash of the connection IP address and stores neither raw IP addresses nor credentials. Activity is pruned after 30 days and capped at 10,000 events during scheduled maintenance. Deactivation keeps site data. Deletion removes the plugin's stored data and scheduled jobs.
 
 == Changelog ==
+
+= 1.0.3 =
+
+* Replaced MySQL-specific locking, report upsert, login rate-limit counter, table migration, and database size queries with portable behavior for SQLite and WordPress Playground.
+* Finalized expired background scan jobs cleanly when a scan step resumes after the active window.
 
 = 1.0.2 =
 

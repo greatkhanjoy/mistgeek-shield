@@ -170,4 +170,48 @@ $assert( isset( $exporters['mistgeek-shield'], $erasers['mistgeek-shield'] ), 'W
 $assert( 1 === count( Privacy::export( $user->user_email )['data'] ), 'The user export must include the sign-in record.' );
 $assert( Privacy::erase( $user->user_email )['items_removed'] && ! Privacy::export( $user->user_email )['data'], 'The eraser must remove the record.' );
 
-WP_CLI::success( 'Scan lifecycle, maintenance priority, installed inventory, advisory completeness and rotation, checksum validation, login challenges, and privacy regressions passed.' );
+// Verify full local scan completion, save_report idempotency, and database health reporting.
+update_option( Store::SETTINGS, Store::defaults(), false );
+$assert( Scanner::start( 'manual' ), 'Full scan must start.' );
+for ( $step = 0; $step < 15; ++$step ) {
+	if ( 'running' !== Scanner::public_state()['status'] ) {
+		break;
+	}
+	Scanner::step();
+}
+$assert( 'complete' === Scanner::public_state()['status'], 'Full scan must reach complete status.' );
+$report = Store::report();
+$assert( ! empty( $report['id'] ) && Store::save_report( $report ), 'Saving an existing report must remain idempotent.' );
+$db_finding = array_values( array_filter( $report['findings'] ?? array(), static fn( array $f ): bool => 'Estimated WordPress database size' === ( $f['title'] ?? '' ) ) );
+$assert( ! empty( $db_finding ) && 'info' === $db_finding[0]['status'] && '0 B' !== $db_finding[0]['detail'], 'Database size check must report a non-empty size.' );
+
+// Verify locking and expired option lock recovery.
+if ( Store::is_sqlite() ) {
+	update_option( Store::LOCK, wp_json_encode( array( 'token' => 'expired', 'expires' => time() - 10 ) ), false );
+	$assert( Store::lock(), 'An expired option lock must be reclaimed.' );
+	Store::unlock();
+	$assert( false === get_option( Store::LOCK ), 'Unlocking must remove the option lock.' );
+} else {
+	$assert( Store::lock(), 'MySQL lock must be acquired.' );
+	Store::unlock();
+	$assert( Store::lock(), 'MySQL lock must be re-acquirable after unlock.' );
+	Store::unlock();
+}
+
+$expired_id = wp_generate_uuid4();
+update_option( Store::STATE, array( 'id' => $expired_id, 'trigger' => 'scheduled', 'status' => 'running', 'stage' => 2, 'cursor' => 0, 'due' => time() - 25000, 'touched' => time() - 25000 ), false );
+Scanner::step();
+$expired_state = Scanner::state();
+$assert( 'failed' === ( $expired_state['status'] ?? '' ) && $expired_id === ( $expired_state['id'] ?? '' ), 'Expired running scans must finalize as failed.' );
+$assert( 'scan_failed' === ( Store::activity( 'scan_failed' )[0]['kind'] ?? '' ), 'Finalizing an expired scan must record a scan_failed event.' );
+
+// Verify login rate-limit preserves a newer bucket on concurrent boundary writes.
+$_SERVER['REMOTE_ADDR'] = '192.0.2.99';
+$future_bucket = intdiv( time(), 900 ) * 900 + 900;
+$future_fp = hash_hmac( 'sha256', inet_pton( '192.0.2.99' ), wp_salt( 'auth' ) . ':' . get_option( Store::INSTALLATION, '' ) );
+$wpdb->insert( Store::table( 'limits' ), array( 'fingerprint' => $future_fp, 'bucket' => $future_bucket, 'failures' => 3 ), array( '%s', '%d', '%d' ) );
+Login::failure( 'fixture', $credential_error );
+$future_row = $wpdb->get_row( $wpdb->prepare( 'SELECT bucket, failures FROM %i WHERE fingerprint = %s', Store::table( 'limits' ), $future_fp ) );
+$assert( $future_row && (int) $future_row->bucket === $future_bucket && 3 === (int) $future_row->failures, 'A newer rate-limit bucket must not be overwritten.' );
+
+WP_CLI::success( 'Scan lifecycle, maintenance priority, installed inventory, advisory completeness and rotation, checksum validation, login challenges, portable locking, and privacy regressions passed.' );

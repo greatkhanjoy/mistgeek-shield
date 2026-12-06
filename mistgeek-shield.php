@@ -2,7 +2,7 @@
 /**
  * Plugin Name: MistGeek Shield
  * Description: Scan WordPress for security and health issues, review practical recommendations, and protect the login page from repeated failed attempts.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * Author: mistgeek
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MISTSH_VERSION', '1.0.2' );
+define( 'MISTSH_VERSION', '1.0.3' );
 define( 'MISTSH_FILE', __FILE__ );
 define( 'MISTSH_PATH', plugin_dir_path( __FILE__ ) );
 

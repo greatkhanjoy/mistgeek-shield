@@ -134,7 +134,11 @@ final class Scanner {
 		}
 		try {
 			$job = self::state();
-			if ( ! self::active( $job ) || ( null !== $run_id && $job['id'] !== $run_id ) ) {
+			if ( 'running' !== ( $job['status'] ?? '' ) || ( null !== $run_id && ( $job['id'] ?? '' ) !== $run_id ) ) {
+				return;
+			}
+			if ( ! self::active( $job ) ) {
+				self::finish( $job, 'failed' );
 				return;
 			}
 			if ( $job['due'] > time() ) {

@@ -25,7 +25,7 @@ MistGeek\Shield\Legacy_Storage::uninstall();
 wp_clear_scheduled_hook( MistGeek\Shield\Scanner::STEP_HOOK );
 wp_clear_scheduled_hook( MistGeek\Shield\Scanner::DAILY_HOOK );
 delete_metadata( 'user', 0, MistGeek\Shield\Store::LAST_LOGIN, '', true );
-foreach ( array( MistGeek\Shield\Store::SCHEMA, MistGeek\Shield\Store::SETTINGS, MistGeek\Shield\Store::INSTALLATION, MistGeek\Shield\Store::STATE, MistGeek\Shield\Store::INTEGRITY_CACHE, MistGeek\Shield\Store::ADVISORY_CACHE, MistGeek\Shield\Advisories::NEXT_REQUEST, MistGeek\Shield\Advisories::LAST_PACKAGE, MistGeek\Shield\Directory_Checks::CACHE, MistGeek\Shield\Directory_Checks::LAST_PACKAGE ) as $mistgeek_shield_option ) {
+foreach ( array( MistGeek\Shield\Store::SCHEMA, MistGeek\Shield\Store::SETTINGS, MistGeek\Shield\Store::INSTALLATION, MistGeek\Shield\Store::STATE, MistGeek\Shield\Store::INTEGRITY_CACHE, MistGeek\Shield\Store::ADVISORY_CACHE, MistGeek\Shield\Store::LOCK, MistGeek\Shield\Store::LOGIN_LOCK, MistGeek\Shield\Store::LEGACY_LOCK, MistGeek\Shield\Advisories::NEXT_REQUEST, MistGeek\Shield\Advisories::LAST_PACKAGE, MistGeek\Shield\Directory_Checks::CACHE, MistGeek\Shield\Directory_Checks::LAST_PACKAGE ) as $mistgeek_shield_option ) {
 	delete_option( $mistgeek_shield_option );
 }
 foreach ( MistGeek\Shield\Store::TABLES as $mistgeek_shield_suffix ) {
