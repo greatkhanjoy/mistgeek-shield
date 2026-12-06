@@ -107,11 +107,22 @@ final class Local_Checks {
 		$memory          = wp_convert_hr_to_bytes( WP_MEMORY_LIMIT );
 		$low_memory      = $memory > 0 && $memory < 64 * MB_IN_BYTES;
 		$autoload_status = $autoload >= 800000 ? 'medium' : 'passed';
-		// WordPress exposes no API for this aggregate. Query metadata for this installation's tables only.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$db_bytes = $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(DATA_LENGTH + INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) );
+		$is_sqlite = Store::is_sqlite();
+		$db_bytes  = null;
+		if ( $is_sqlite ) {
+			if ( defined( 'FQDB' ) && is_string( FQDB ) && is_file( FQDB ) && is_readable( FQDB ) ) {
+				$size     = filesize( FQDB );
+				$db_bytes = false !== $size ? $size : null;
+			}
+		} else {
+			// WordPress exposes no API for this aggregate. Query metadata for this installation's tables only.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$db_bytes = $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(DATA_LENGTH + INDEX_LENGTH) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) );
+		}
+		$db_version = (string) $wpdb->db_version();
+		$db_label   = $is_sqlite && '' !== $db_version ? 'SQLite ' . $db_version : $db_version;
 		return array(
-			Reports::finding( 'health', version_compare( PHP_VERSION, '8.3', '>=' ) ? 'passed' : 'low', __( 'PHP and database runtime', 'mistgeek-shield' ), PHP_VERSION . ' / ' . $wpdb->db_version(), __( 'Plan PHP upgrades with your host and verify extension compatibility on staging.', 'mistgeek-shield' ), array(), 'site-health' ),
+			Reports::finding( 'health', version_compare( PHP_VERSION, '8.3', '>=' ) ? 'passed' : 'low', __( 'PHP and database runtime', 'mistgeek-shield' ), PHP_VERSION . ' / ' . $db_label, __( 'Plan PHP upgrades with your host and verify extension compatibility on staging.', 'mistgeek-shield' ), array(), 'site-health' ),
 			Reports::finding( 'performance', $low_memory ? 'low' : 'passed', __( 'WordPress memory limit', 'mistgeek-shield' ), (string) WP_MEMORY_LIMIT, $low_memory ? __( 'Review available PHP memory with your host if the site encounters memory errors.', 'mistgeek-shield' ) : '' ),
 			Reports::finding( 'performance', wp_using_ext_object_cache() ? 'passed' : 'info', wp_using_ext_object_cache() ? __( 'Persistent object cache detected', 'mistgeek-shield' ) : __( 'No persistent object cache detected', 'mistgeek-shield' ), __( 'An object cache can reduce database load on busy sites.', 'mistgeek-shield' ), '', array(), 'site-health' ),
 			Reports::finding( 'performance', 'info', __( 'PHP runtime limits', 'mistgeek-shield' ), __( 'Values reported by the current PHP process.', 'mistgeek-shield' ), '', array( 'memory_limit: ' . ini_get( 'memory_limit' ), 'max_execution_time: ' . ini_get( 'max_execution_time' ), 'upload_max_filesize: ' . ini_get( 'upload_max_filesize' ), 'post_max_size: ' . ini_get( 'post_max_size' ), 'max_input_vars: ' . ini_get( 'max_input_vars' ), 'OPcache: ' . ( ini_get( 'opcache.enable' ) ? __( 'Enabled in PHP settings', 'mistgeek-shield' ) : __( 'Disabled in PHP settings', 'mistgeek-shield' ) ) ) ),

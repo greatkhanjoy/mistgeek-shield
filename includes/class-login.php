@@ -47,6 +47,9 @@ final class Login {
 			return '';
 		}
 		$address = inet_pton( $ip );
+		if ( false === $address ) {
+			return '';
+		}
 		if ( str_starts_with( $address, str_repeat( "\x00", 10 ) . "\xff\xff" ) ) {
 			$address = substr( $address, 12 );
 		}
@@ -83,11 +86,16 @@ final class Login {
 			return;
 		}
 		$bucket = self::bucket();
-		$wrote  = $wpdb->query(
+		$table  = Store::table( 'limits' );
+		if ( Store::is_sqlite() ) {
+			self::record_portable_failure( $table, $fingerprint, $bucket );
+			return;
+		}
+		$wrote = $wpdb->query(
 			$wpdb->prepare(
 				'INSERT INTO %i (fingerprint, bucket, failures) VALUES (%s, %d, LAST_INSERT_ID(1))
 				 ON DUPLICATE KEY UPDATE failures = IF(bucket > %d, failures + LAST_INSERT_ID(0), LAST_INSERT_ID(IF(bucket = %d, LEAST(failures + 1, %d), 1))), bucket = GREATEST(bucket, %d)',
-				Store::table( 'limits' ),
+				$table,
 				$fingerprint,
 				$bucket,
 				$bucket,
@@ -98,6 +106,56 @@ final class Login {
 		);
 		if ( $wrote && self::LIMIT === (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' ) ) {
 			Store::event( 'login_limited' );
+		}
+	}
+
+	private static function record_portable_failure( string $table, string $fingerprint, int $bucket ): void {
+		global $wpdb;
+		$locked = Store::lock( 'login' );
+		if ( ! $locked ) {
+			usleep( 25000 );
+			$locked = Store::lock( 'login' );
+		}
+		if ( ! $locked ) {
+			return;
+		}
+		try {
+			$row = $wpdb->get_row( $wpdb->prepare( 'SELECT bucket, failures FROM %i WHERE fingerprint = %s', $table, $fingerprint ) );
+			if ( null === $row ) {
+				$wpdb->insert(
+					$table,
+					array(
+						'fingerprint' => $fingerprint,
+						'bucket'      => $bucket,
+						'failures'    => 1,
+					),
+					array( '%s', '%d', '%d' )
+				);
+				return;
+			}
+			$existing_bucket = (int) $row->bucket;
+			if ( $existing_bucket > $bucket ) {
+				return;
+			}
+			$next  = $existing_bucket === $bucket ? min( (int) $row->failures + 1, self::LIMIT + 1 ) : 1;
+			$wrote = $wpdb->update(
+				$table,
+				array(
+					'bucket'   => $bucket,
+					'failures' => $next,
+				),
+				array(
+					'fingerprint' => $fingerprint,
+					'bucket'      => $existing_bucket,
+				),
+				array( '%d', '%d' ),
+				array( '%s', '%d' )
+			);
+			if ( $wrote && self::LIMIT === $next ) {
+				Store::event( 'login_limited' );
+			}
+		} finally {
+			Store::unlock( 'login' );
 		}
 	}
 	// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
