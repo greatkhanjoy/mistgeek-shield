@@ -34,6 +34,7 @@ final class Plugin {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( Scanner::STEP_HOOK );
 		wp_clear_scheduled_hook( Scanner::DAILY_HOOK );
+		wp_clear_scheduled_hook( Malware_Scanner::STEP_HOOK );
 	}
 
 	public static function schedule(): void {
@@ -53,6 +54,9 @@ final class Plugin {
 		}
 		add_action( Scanner::DAILY_HOOK, array( Scanner::class, 'daily' ) );
 		add_action( Scanner::STEP_HOOK, array( Scanner::class, 'step' ), 10, 0 );
+		add_action( Malware_Scanner::STEP_HOOK, array( Malware_Scanner::class, 'step' ), 10, 0 );
+		Hardening::register();
+		Audit::register();
 		Login::register();
 		Privacy::register();
 		Admin::register();
