@@ -46,7 +46,7 @@ $filtered        = array_filter(
 		<p><?php esc_html_e( 'Review each check, see why it matters, and open the relevant WordPress screen to act.', 'mistgeek-shield' ); ?></p>
 	</div>
 	<?php if ( $history ) : ?>
-		<form class="mistsh-card mistsh-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+		<form class="mistsh-glass mistsh-filters" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 			<input type="hidden" name="page" value="<?php echo esc_attr( Admin::SLUG ); ?>">
 			<input type="hidden" name="view" value="findings">
 			<div class="mistsh-filter">
@@ -79,7 +79,7 @@ $filtered        = array_filter(
 		</form>
 	<?php endif; ?>
 	<?php if ( ! $report ) : ?>
-		<div class="mistsh-card mistsh-empty">
+		<div class="mistsh-glass mistsh-empty">
 			<h3><?php echo $selected ? esc_html__( 'This report is unavailable', 'mistgeek-shield' ) : esc_html__( 'No scan reports yet', 'mistgeek-shield' ); ?></h3>
 			<a href="<?php echo esc_url( $selected ? Admin::url( 'findings' ) : Admin::url() ); ?>"><?php echo $selected ? esc_html__( 'Open latest report', 'mistgeek-shield' ) : esc_html__( 'Go to Overview to run a scan', 'mistgeek-shield' ); ?></a>
 		</div>
@@ -94,11 +94,11 @@ $filtered        = array_filter(
 			<span><?php echo 'scheduled' === $report['trigger'] ? esc_html__( 'Scheduled scan', 'mistgeek-shield' ) : esc_html__( 'Manual scan', 'mistgeek-shield' ); ?></span>
 		</div>
 		<?php if ( ! $filtered ) : ?>
-			<p class="mistsh-card mistsh-empty"><?php esc_html_e( 'No findings match these filters.', 'mistgeek-shield' ); ?> <a href="<?php echo esc_url( Admin::url( 'findings', $selected ? array( 'scan' => $selected ) : array() ) ); ?>"><?php esc_html_e( 'Clear filters', 'mistgeek-shield' ); ?></a></p>
+			<p class="mistsh-glass mistsh-empty"><?php esc_html_e( 'No findings match these filters.', 'mistgeek-shield' ); ?> <a href="<?php echo esc_url( Admin::url( 'findings', $selected ? array( 'scan' => $selected ) : array() ) ); ?>"><?php esc_html_e( 'Clear filters', 'mistgeek-shield' ); ?></a></p>
 		<?php endif; ?>
 		<div class="mistsh-finding-list">
 			<?php foreach ( $filtered as $finding ) : ?>
-				<details class="mistsh-card mistsh-finding">
+				<details class="mistsh-glass mistsh-finding">
 					<summary>
 						<span class="mistsh-pill mistsh-tone-<?php echo esc_attr( $finding['status'] ); ?>"><?php echo esc_html( $statuses[ $finding['status'] ] ); ?></span>
 						<span class="mistsh-finding-title"><?php echo esc_html( $finding['title'] ); ?> <small><?php echo esc_html( $categories[ $finding['category'] ] ); ?></small></span>

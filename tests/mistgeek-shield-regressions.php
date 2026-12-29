@@ -5,12 +5,19 @@
 
 use MistGeek\Shield\Advisories;
 use MistGeek\Shield\Advisory_Provider;
+use MistGeek\Shield\Audit;
+use MistGeek\Shield\Audit_Queries;
+use MistGeek\Shield\Client_Info;
 use MistGeek\Shield\Core_Integrity;
 use MistGeek\Shield\Directory_Checks;
+use MistGeek\Shield\Hardening;
 use MistGeek\Shield\Inventory;
 use MistGeek\Shield\Login;
+use MistGeek\Shield\Malware_Queries;
+use MistGeek\Shield\Malware_Scanner;
 use MistGeek\Shield\Nvd_Provider;
 use MistGeek\Shield\Privacy;
+use MistGeek\Shield\Quarantine;
 use MistGeek\Shield\Scanner;
 use MistGeek\Shield\Store;
 
@@ -214,4 +221,95 @@ Login::failure( 'fixture', $credential_error );
 $future_row = $wpdb->get_row( $wpdb->prepare( 'SELECT bucket, failures FROM %i WHERE fingerprint = %s', Store::table( 'limits' ), $future_fp ) );
 $assert( $future_row && (int) $future_row->bucket === $future_bucket && 3 === (int) $future_row->failures, 'A newer rate-limit bucket must not be overwritten.' );
 
-WP_CLI::success( 'Scan lifecycle, maintenance priority, installed inventory, advisory completeness and rotation, checksum validation, login challenges, portable locking, and privacy regressions passed.' );
+// 1.1.0 tests: Client_Info parsing & private IP safety.
+$agent = Client_Info::parse_agent( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36' );
+$assert( 'Desktop' === $agent['device_type'] && 'Chrome 126' === $agent['browser'] && 'Windows 10/11' === $agent['os'], 'Client_Info must parse desktop Chrome on Windows.' );
+$mob = Client_Info::parse_agent( 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1' );
+$assert( 'Mobile' === $mob['device_type'] && 'iOS' === $mob['os'] && 'Safari 17' === $mob['browser'], 'Client_Info must parse mobile Safari on iOS.' );
+$assert( Client_Info::is_private_ip( '127.0.0.1' ) && Client_Info::is_private_ip( '192.168.1.5' ) && ! Client_Info::is_private_ip( '1.1.1.1' ), 'Client_Info must detect private vs public IPs.' );
+$geo_priv = Client_Info::country( '127.0.0.1' );
+$assert( 'Local / Private Network' === $geo_priv['country'], 'Private IPs must resolve locally without HTTP calls.' );
+$settings = Store::settings();
+$settings['geoip'] = false;
+$settings['audit_enabled'] = true;
+update_option( Store::SETTINGS, $settings, false );
+$http_called = false;
+$geo_spy = static function () use ( &$http_called ) {
+	$http_called = true;
+	return new WP_Error( 'blocked' );
+};
+add_filter( 'pre_http_request', $geo_spy );
+$geo_off = Client_Info::country( '1.1.1.1' );
+remove_filter( 'pre_http_request', $geo_spy );
+$assert( ! $http_called && '' === $geo_off['country'], 'GeoIP must not make outbound HTTP requests when disabled.' );
+
+// 1.1.0 tests: Audit sessions (login, activity, logout, pagination, privacy export/erase).
+$_SERVER['REMOTE_ADDR']     = '127.0.0.1';
+$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/128.0';
+wp_set_current_user( $user->ID );
+$session_mgr = WP_Session_Tokens::get_instance( $user->ID );
+$raw_token   = $session_mgr->create( time() + HOUR_IN_SECONDS );
+add_filter( 'auth_cookie_expiration', static fn() => HOUR_IN_SECONDS );
+Audit::on_login( $user->user_login, $user );
+$sessions = Audit_Queries::sessions( array( 'search' => $user->user_login, 'per_page' => 10 ) );
+$assert( $sessions['total'] >= 1 && 'Firefox 128' === $sessions['rows'][0]['browser'] && 'macOS' === $sessions['rows'][0]['os'], 'Audit must record session browser, OS, and user.' );
+Audit::log( 'content', 'post_published', 'post', 'Fixture Post', 'draft -> publish', 'info', $user, (int) $sessions['rows'][0]['id'] );
+$events = Audit_Queries::events( array( 'category' => 'content', 'search' => 'Fixture Post', 'per_page' => 10 ) );
+$assert( $events['total'] >= 1 && 'post_published' === $events['rows'][0]['action'], 'Audit_Queries must filter and search recorded events.' );
+$assert( Audit::revoke_session( (int) $sessions['rows'][0]['id'] ), 'Revoking an active session must succeed.' );
+$revoked = Audit_Queries::sessions( array( 'status' => 'revoked', 'search' => $user->user_login ) );
+$assert( $revoked['total'] >= 1 && (int) $revoked['rows'][0]['logged_out'] > 0, 'Revoked session must record logout timestamp and revoked status.' );
+$exp_groups = Privacy::export( $user->user_email )['data'];
+$assert( count( $exp_groups ) >= 1, 'Privacy export must include session and audit data.' );
+$erased = Privacy::erase( $user->user_email );
+$assert( $erased['items_removed'], 'Privacy eraser must remove session and audit rows.' );
+
+// 1.1.0 tests: Hardening IP rules (block, allow, invalid IP, own IP guard).
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$assert( ! Hardening::add_rule( 'not-an-ip', 'block' )['ok'], 'Invalid IP must be rejected.' );
+$assert( ! Hardening::add_rule( '127.0.0.1', 'block', 'Self', 0, 'manual' )['ok'], 'Manual rule must reject blocking current admin IP.' );
+$assert( Hardening::add_rule( '203.0.113.77', 'block', 'Brute test', 60, 'manual' )['ok'], 'Valid IP block rule must succeed.' );
+$assert( Hardening::is_blocked( '203.0.113.77', true ), 'Blocked IP must match is_blocked().' );
+$ip_rows = Hardening::query_rules( array( 'rule_type' => 'block', 'search' => '203.0.113.77' ) );
+$assert( 1 === $ip_rows['total'] && 1 === (int) $ip_rows['rows'][0]['hits'], 'IP rule query must return hit count.' );
+$assert( Hardening::remove_rule( (int) $ip_rows['rows'][0]['id'] ) && ! Hardening::is_blocked( '203.0.113.77' ), 'Removing IP rule must unblock address.' );
+$assert( array() === array_intersect( array( '/wp/v2/users' ), array_keys( Hardening::protect_rest_users( array( '/wp/v2/users' => array() ) ) ) ) || is_user_logged_in(), 'Logged-out REST users endpoint must be hidden.' );
+wp_set_current_user( 0 );
+$assert( ! isset( Hardening::protect_rest_users( array( '/wp/v2/users' => array() ) )['/wp/v2/users'] ), 'Anonymous REST users endpoint must be removed.' );
+$assert( array( 'do_not_allow' ) === Hardening::disable_editors( array( 'edit_plugins' ), 'edit_plugins' ), 'File editor capability must be blocked.' );
+wp_set_current_user( $user->ID );
+
+// 1.1.0 tests: Malware_Scanner + Quarantine + Restore + Delete + Traversal guards.
+$upload   = wp_upload_dir();
+$mw_rel   = 'wp-content/uploads/mistsh-qa-probe.php';
+$mw_file  = trailingslashit( (string) $upload['basedir'] ) . 'mistsh-qa-probe.php';
+$payload  = "<?php\n// safe fixture\n" . 'ev' . 'al(' . 'base64_' . 'decode("ZWNobyAxOw=="));' . "\n";
+wp_mkdir_p( (string) $upload['basedir'] );
+file_put_contents( $mw_file, $payload ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+try {
+	$assert( ! Quarantine::can_quarantine( '../wp-config.php' ), 'Path traversal must be blocked.' );
+	$assert( ! Quarantine::can_quarantine( 'wp-config.php' ), 'Protected wp-config.php must never be quarantined.' );
+	$assert( Malware_Scanner::start(), 'Malware scan must start.' );
+	for ( $step = 0; $step < 150; ++$step ) {
+		if ( 'running' !== Malware_Scanner::public_state()['status'] ) {
+			break;
+		}
+		Malware_Scanner::step();
+	}
+	$mw_state = Malware_Scanner::public_state();
+	$assert( 'complete' === $mw_state['status'] && (int) $mw_state['scanned'] > 100, 'Malware scan must complete and actually scan website files.' );
+	$mw_found = Malware_Queries::findings( array( 'search' => 'mistsh-qa-probe.php', 'status' => 'open' ) );
+	$assert( $mw_found['total'] >= 1, 'Malware scanner must flag synthetic PHP file inside uploads.' );
+	$fid = (int) $mw_found['rows'][0]['id'];
+	$assert( Quarantine::quarantine_finding( $fid )['ok'] && ! file_exists( $mw_file ), 'Quarantine must isolate flagged file safely.' );
+	$assert( Quarantine::restore_finding( $fid )['ok'] && file_exists( $mw_file ), 'Restore must move file back to original path.' );
+	$wpdb->update( Store::table( 'malware_findings' ), array( 'status' => 'open' ), array( 'id' => $fid ), array( '%s' ), array( '%d' ) );
+	$assert( Quarantine::quarantine_finding( $fid )['ok'] && Quarantine::delete_finding( $fid )['ok'] && ! file_exists( $mw_file ), 'Quarantine delete must remove file permanently.' );
+} finally {
+	if ( file_exists( $mw_file ) ) {
+		wp_delete_file( $mw_file );
+	}
+	Quarantine::remove_all();
+}
+
+WP_CLI::success( 'All 1.1.0 regressions passed: scan lifecycle, maintenance priority, inventory, advisories, checksums, login limits, Client_Info, Audit, Hardening, Malware_Scanner, Quarantine, portable locking, and privacy.' );

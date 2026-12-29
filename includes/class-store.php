@@ -1,6 +1,6 @@
 <?php
 /**
- * Bounded local persistence for scan reports and security activity.
+ * Bounded local persistence for scan reports, sessions, audit logs, malware, and IP rules.
  *
  * @package MistGeekShield
  */
@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Custom tables provide indexed log queries, atomic counters and isolated scan jobs.
+// Custom tables provide indexed queries, atomic counters, and isolated scan jobs.
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 final class Store {
 	public const SCHEMA          = 'mistsh_schema';
@@ -21,16 +21,11 @@ final class Store {
 	public const STATE           = 'mistsh_scan_state';
 	public const INTEGRITY_CACHE = 'mistsh_core_checksums';
 	public const ADVISORY_CACHE  = 'mistsh_advisory_cache';
-	public const LOCK            = 'mistsh_lock';
-	public const LOGIN_LOCK      = 'mistsh_login_lock';
-	public const LEGACY_LOCK     = 'mistsh_legacy_lock';
-	public const TABLES          = array( 'reports', 'activity', 'limits' );
-
-	/** @var array<string, bool> */
-	private static array $mysql_locks = array();
-
-	/** @var array<string, string> */
-	private static array $option_locks = array();
+	public const LOCK            = Lock::SCAN;
+	public const LOGIN_LOCK      = Lock::LOGIN;
+	public const LEGACY_LOCK     = Lock::LEGACY;
+	public const MALWARE_LOCK    = Lock::MALWARE;
+	public const TABLES          = array( 'reports', 'activity', 'limits', 'sessions', 'audit', 'malware_findings', 'ip_rules' );
 
 	public static function table( string $suffix ): string {
 		global $wpdb;
@@ -49,9 +44,8 @@ final class Store {
 			return true;
 		}
 		$legacy = Legacy_Storage::owns_storage();
-		// Serialize migration with any scan worker that is still running the previous release.
-		$lock = $legacy ? Legacy_Storage::lock_name() : self::lock_name();
-		if ( ! self::acquire( $lock ) ) {
+		$lock   = $legacy ? Legacy_Storage::lock_name() : Lock::name();
+		if ( ! Lock::acquire( $lock ) ) {
 			return self::ready();
 		}
 		try {
@@ -71,7 +65,7 @@ final class Store {
 			}
 			return update_option( self::SCHEMA, MISTSH_VERSION, true ) || self::ready();
 		} finally {
-			self::release( $lock );
+			Lock::release( $lock );
 		}
 	}
 
@@ -91,8 +85,11 @@ final class Store {
 		$reports  = self::table( 'reports' );
 		$activity = self::table( 'activity' );
 		$limits   = self::table( 'limits' );
+		$sessions = self::table( 'sessions' );
+		$audit    = self::table( 'audit' );
+		$malware  = self::table( 'malware_findings' );
+		$ip_rules = self::table( 'ip_rules' );
 
-		// Table names come from the WordPress prefix and a fixed suffix. dbDelta requires a CREATE TABLE string.
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		dbDelta(
 			"CREATE TABLE $reports (
@@ -124,9 +121,98 @@ final class Store {
 				KEY bucket (bucket)
 			) $charset;"
 		);
+		dbDelta(
+			"CREATE TABLE $sessions (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				session_key char(64) NOT NULL,
+				user_id bigint(20) unsigned NOT NULL,
+				username varchar(60) NOT NULL,
+				ip_address varchar(45) NOT NULL DEFAULT '',
+				country varchar(80) NOT NULL DEFAULT '',
+				country_code char(2) NOT NULL DEFAULT '',
+				device_type varchar(20) NOT NULL DEFAULT 'Desktop',
+				browser varchar(60) NOT NULL DEFAULT '',
+				os varchar(60) NOT NULL DEFAULT '',
+				user_agent varchar(255) NOT NULL DEFAULT '',
+				logged_in bigint(20) unsigned NOT NULL,
+				last_seen bigint(20) unsigned NOT NULL,
+				logged_out bigint(20) unsigned NOT NULL DEFAULT 0,
+				status varchar(20) NOT NULL DEFAULT 'active',
+				PRIMARY KEY  (id),
+				UNIQUE KEY session_key (session_key),
+				KEY user_id (user_id),
+				KEY logged_in (logged_in),
+				KEY status (status)
+			) $charset;"
+		);
+		dbDelta(
+			"CREATE TABLE $audit (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				session_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				username varchar(60) NOT NULL DEFAULT '',
+				ip_address varchar(45) NOT NULL DEFAULT '',
+				country_code char(2) NOT NULL DEFAULT '',
+				device_summary varchar(100) NOT NULL DEFAULT '',
+				category varchar(30) NOT NULL,
+				action varchar(60) NOT NULL,
+				object_type varchar(40) NOT NULL DEFAULT '',
+				object_label varchar(191) NOT NULL DEFAULT '',
+				detail varchar(255) NOT NULL DEFAULT '',
+				severity varchar(16) NOT NULL DEFAULT 'info',
+				occurred bigint(20) unsigned NOT NULL,
+				PRIMARY KEY  (id),
+				KEY session_id (session_id),
+				KEY user_id (user_id),
+				KEY category (category),
+				KEY action (action),
+				KEY severity (severity),
+				KEY occurred (occurred)
+			) $charset;"
+		);
+		dbDelta(
+			"CREATE TABLE $malware (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				scan_id char(36) NOT NULL,
+				target_type varchar(20) NOT NULL,
+				target_path varchar(500) NOT NULL,
+				line_number int(10) unsigned NOT NULL DEFAULT 0,
+				rule_id varchar(60) NOT NULL,
+				severity varchar(16) NOT NULL,
+				title varchar(191) NOT NULL,
+				snippet varchar(500) NOT NULL DEFAULT '',
+				status varchar(20) NOT NULL DEFAULT 'open',
+				quarantine_path varchar(500) NOT NULL DEFAULT '',
+				file_hash char(64) NOT NULL DEFAULT '',
+				detected_at bigint(20) unsigned NOT NULL,
+				PRIMARY KEY  (id),
+				KEY scan_id (scan_id),
+				KEY target_type (target_type),
+				KEY severity (severity),
+				KEY status (status),
+				KEY detected_at (detected_at)
+			) $charset;"
+		);
+		dbDelta(
+			"CREATE TABLE $ip_rules (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				ip_address varchar(45) NOT NULL,
+				rule_type varchar(16) NOT NULL,
+				reason varchar(191) NOT NULL DEFAULT '',
+				source varchar(20) NOT NULL DEFAULT 'manual',
+				hits int(10) unsigned NOT NULL DEFAULT 0,
+				expires_at bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at bigint(20) unsigned NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY ip_address (ip_address),
+				KEY rule_type (rule_type),
+				KEY expires_at (expires_at)
+			) $charset;"
+		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		foreach ( array( $reports, $activity, $limits ) as $table ) {
+		foreach ( array( $reports, $activity, $limits, $sessions, $audit, $malware, $ip_rules ) as $table ) {
 			if ( ! self::table_exists( $table ) ) {
 				return false;
 			}
@@ -137,11 +223,24 @@ final class Store {
 
 	public static function defaults(): array {
 		return array(
-			'daily'      => true,
-			'checksums'  => false,
-			'directory'  => false,
-			'advisories' => false,
-			'login'      => false,
+			'daily'                => true,
+			'checksums'            => false,
+			'directory'            => false,
+			'advisories'           => false,
+			'geoip'                => false,
+			'audit_enabled'        => true,
+			'login'                => false,
+			'max_login_attempts'   => 10,
+			'login_window_minutes' => 15,
+			'login_lockout_mins'   => 30,
+			'auto_block_brute'     => false,
+			'block_ip_sitewide'    => false,
+			'disable_xmlrpc'       => false,
+			'block_user_enum'      => false,
+			'disable_file_edit'    => false,
+			'hide_wp_version'      => false,
+			'security_headers'     => false,
+			'malware_scan_db'      => true,
 		);
 	}
 
@@ -149,146 +248,12 @@ final class Store {
 		return wp_parse_args( (array) get_option( self::SETTINGS, array() ), self::defaults() );
 	}
 
-	/** MySQL releases GET_LOCK on disconnect; non-MySQL engines fall back to a bounded option lease. */
 	public static function lock( string $scope = 'scan' ): bool {
-		return self::acquire( self::lock_name( $scope ) );
+		return Lock::acquire( Lock::name( $scope ) );
 	}
 
 	public static function unlock( string $scope = 'scan' ): void {
-		self::release( self::lock_name( $scope ) );
-	}
-
-	private static function acquire( string $name ): bool {
-		global $wpdb;
-		if ( ! self::is_sqlite() ) {
-			$suppress = $wpdb->suppress_errors( true );
-			try {
-				$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) );
-				$error  = $wpdb->last_error;
-			} finally {
-				$wpdb->suppress_errors( $suppress );
-			}
-			if ( '' === $error && ( '1' === (string) $result || '0' === (string) $result ) ) {
-				if ( '1' === (string) $result ) {
-					self::$mysql_locks[ $name ] = true;
-					return true;
-				}
-				return false;
-			}
-		}
-		return self::acquire_option_lock( $name );
-	}
-
-	private static function release( string $name ): void {
-		global $wpdb;
-		if ( isset( self::$mysql_locks[ $name ] ) ) {
-			unset( self::$mysql_locks[ $name ] );
-			$suppress = $wpdb->suppress_errors( true );
-			try {
-				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
-			} finally {
-				$wpdb->suppress_errors( $suppress );
-			}
-		}
-		if ( isset( self::$option_locks[ $name ] ) ) {
-			self::release_option_lock( $name );
-		}
-	}
-
-	private static function acquire_option_lock( string $name ): bool {
-		global $wpdb;
-		$option   = self::lock_option( $name );
-		$token    = wp_generate_uuid4();
-		$now      = time();
-		$lease    = wp_json_encode(
-			array(
-				'token'   => $token,
-				'expires' => $now + MINUTE_IN_SECONDS,
-			)
-		);
-		$suppress = $wpdb->suppress_errors( true );
-		try {
-			if ( self::insert_option_lock( $option, $lease ) ) {
-				self::$option_locks[ $name ] = $token;
-				return true;
-			}
-			$raw     = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $option ) );
-			$current = is_string( $raw ) ? json_decode( $raw, true ) : null;
-			if ( is_array( $current ) && (int) ( $current['expires'] ?? 0 ) >= $now ) {
-				return false;
-			}
-			if ( is_string( $raw ) ) {
-				$deleted = $wpdb->query(
-					$wpdb->prepare(
-						'DELETE FROM %i WHERE option_name = %s AND option_value = %s',
-						$wpdb->options,
-						$option,
-						$raw
-					)
-				);
-				if ( ! $deleted ) {
-					return false;
-				}
-			}
-			if ( self::insert_option_lock( $option, $lease ) ) {
-				self::$option_locks[ $name ] = $token;
-				return true;
-			}
-			return false;
-		} finally {
-			$wpdb->suppress_errors( $suppress );
-		}
-	}
-
-	private static function insert_option_lock( string $option, string $lease ): bool {
-		global $wpdb;
-		$inserted = $wpdb->query(
-			$wpdb->prepare(
-				"INSERT INTO %i (option_name, option_value, autoload) VALUES (%s, %s, 'off')",
-				$wpdb->options,
-				$option,
-				$lease
-			)
-		);
-		if ( 1 !== (int) $inserted ) {
-			return false;
-		}
-		wp_cache_delete( $option, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
-		return true;
-	}
-
-	private static function release_option_lock( string $name ): void {
-		global $wpdb;
-		$token = self::$option_locks[ $name ] ?? '';
-		unset( self::$option_locks[ $name ] );
-		if ( '' === $token ) {
-			return;
-		}
-		$option   = self::lock_option( $name );
-		$suppress = $wpdb->suppress_errors( true );
-		try {
-			$raw     = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $option ) );
-			$current = is_string( $raw ) ? json_decode( $raw, true ) : null;
-			if ( is_array( $current ) && ( $current['token'] ?? '' ) === $token ) {
-				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s AND option_value = %s', $wpdb->options, $option, $raw ) );
-				wp_cache_delete( $option, 'options' );
-			}
-		} finally {
-			$wpdb->suppress_errors( $suppress );
-		}
-	}
-
-	private static function lock_option( string $name ): string {
-		if ( Legacy_Storage::lock_name() === $name ) {
-			return self::LEGACY_LOCK;
-		}
-		return self::lock_name( 'login' ) === $name ? self::LOGIN_LOCK : self::LOCK;
-	}
-
-	private static function lock_name( string $scope = 'scan' ): string {
-		$suffix = 'login' === $scope ? ':login' : '';
-		return 'mistsh_' . md5( DB_NAME . ':' . self::table( 'reports' ) . $suffix );
+		Lock::release( Lock::name( $scope ) );
 	}
 
 	public static function save_report( array $report ): bool {
@@ -352,15 +317,23 @@ final class Store {
 
 	public static function prune(): void {
 		global $wpdb;
+		$now         = time();
 		$last_report = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET 19', self::table( 'reports' ) ) );
 		if ( $last_report ) {
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id < %d', self::table( 'reports' ), $last_report ) );
 		}
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE occurred < %d', self::table( 'activity' ), time() - 30 * DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE occurred < %d', self::table( 'activity' ), $now - 30 * DAY_IN_SECONDS ) );
 		$last_event = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET 9999', self::table( 'activity' ) ) );
 		if ( $last_event ) {
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id < %d', self::table( 'activity' ), $last_event ) );
 		}
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE bucket < %d', self::table( 'limits' ), time() - HOUR_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE bucket < %d', self::table( 'limits' ), $now - DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE logged_in < %d', self::table( 'sessions' ), $now - 90 * DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE occurred < %d', self::table( 'audit' ), $now - 30 * DAY_IN_SECONDS ) );
+		$last_audit = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET 9999', self::table( 'audit' ) ) );
+		if ( $last_audit ) {
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id < %d', self::table( 'audit' ), $last_audit ) );
+		}
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires_at > 0 AND expires_at < %d', self::table( 'ip_rules' ), $now ) );
 	}
 }
