@@ -1,7 +1,7 @@
 === MistGeek Shield ===
 Tags: security, site health, vulnerability, login protection, core integrity
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
 Stable tag: 1.0.3
 License: GPL-2.0-or-later
